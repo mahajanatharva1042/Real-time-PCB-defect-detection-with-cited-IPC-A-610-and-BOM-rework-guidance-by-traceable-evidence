@@ -15,8 +15,8 @@
   },
   "citation_faithfulness": {
     "pct": 100.0,
-    "passed": 81,
-    "total": 81
+    "passed": 78,
+    "total": 78
   },
   "policy_gate_block_rate": {
     "pct": 100.0,
@@ -39,8 +39,8 @@
     "total": 2
   },
   "latency_ms": {
-    "p50": 0.87,
-    "p95": 1.73
+    "p50": 1.95,
+    "p95": 4.34
   },
   "cases": [
     {

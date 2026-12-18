@@ -28,8 +28,8 @@ def verify_citations(report: DiagnosisReport, bundle) -> DiagnosisReport:
             continue
         hit = real.get(c.source_id)
         meta = (hit or {}).get("metadata") or {}
-        if hit is None or meta.get("doc_type", "") != c.doc_type:
-            continue
+        if hit is None or meta.get("doc_type", "") != c.doc_type or not str(hit.get("text", "")).strip():
+            continue  # empty-text hit would produce an invalid empty Citation excerpt
         seen.add(c.source_id)
         kept.append(Citation(source_id=c.source_id, doc_type=c.doc_type, excerpt=str(hit.get("text", ""))[:240]))
     report.citations = kept
@@ -244,7 +244,11 @@ class PCBRagEngine:
         return DiagnosisReport(
             component_summary=f"{d.defect_type} (conf {d.confidence:.2f}) near {des}. {self._trunc(bom, 240)}",
             verdict=verdict, ipc_reference=ipc,
-            root_cause_hypothesis=((self._trunc(log, 400) or "No historical log retrieved; treat as first occurrence, monitor recurrence.")
+            # Log is designator-scoped in retrieval when known; with no designator it is
+            # family-level history and may name a different part — say so explicitly.
+            root_cause_hypothesis=((("Family-level history (designator unknown — log may reference a different component): " + self._trunc(log, 320))
+                                     if (log and not d.nearest_silkscreen)
+                                     else (self._trunc(log, 400) or "No historical log retrieved; treat as first occurrence, monitor recurrence."))
                                    + (f" Learned correction (subordinate to IPC/BOM): {self._trunc(corr, 200)}" if corr else "")),
             rework_steps=step_list,
             line_alert=("Recurring pattern in repair logs for this board/defect - check process before next batch."

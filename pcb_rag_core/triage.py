@@ -9,11 +9,11 @@ import logging, time, uuid
 
 logger = logging.getLogger(__name__)
 try:
-    from schemas import (DISPOSITION_PRIORITY, BoardDiagnosisReport, DefectDetection,
-                         DefectFinding)
+    from schemas import (DISPOSITION_PRIORITY, VERDICT_TO_DISPOSITION, BoardDiagnosisReport,
+                         DefectDetection, DefectFinding)
 except ImportError:
-    from .schemas import (DISPOSITION_PRIORITY, BoardDiagnosisReport, DefectDetection,
-                          DefectFinding)
+    from .schemas import (DISPOSITION_PRIORITY, VERDICT_TO_DISPOSITION, BoardDiagnosisReport,
+                          DefectDetection, DefectFinding)
 
 # Safe bench order: clear shorts before reflowing/powering, check opens, replace parts, cosmetic last
 REWORK_STAGE_ORDER = {"solder_bridge": 1, "hairline_scratch": 2, "missing_component": 3}
@@ -79,6 +79,8 @@ class BoardInspector:
         # Every detection must belong to the board being inspected — mixing boards would
         # enrich with this board's mapper but retrieve with another board's KB filters.
         for d in detections:
+            if not isinstance(d, DefectDetection):
+                raise TypeError(f"detections must be DefectDetection objects, got {type(d).__name__}: {d!r}")
             if str(d.board_id).strip().upper() != board_id:
                 raise ValueError(
                     f"detection board_id {d.board_id!r} != inspect_board board_id {board_id!r}")
@@ -115,10 +117,12 @@ class BoardInspector:
             findings.append(DefectFinding(
                 detection=det, report=rep, designator_source=src,
                 board_xy_mm=xy_mm, nearest_cpl_dist_mm=dist_mm, deduped_count=count))
-        # .get(..., 3) = "hold" priority: an unknown future Disposition fails closed
-        # (human review) instead of crashing the rollup with a KeyError.
+        # Fallback for disposition=None must match BoardDiagnosisReport's validator
+        # (verdict-derived), else construction raises; unknown dispositions fail
+        # closed at "hold" priority (3) instead of crashing with a KeyError.
         board_disp = "pass" if not findings else max(
-            (f.report.disposition or "hold" for f in findings),
+            (f.report.disposition or VERDICT_TO_DISPOSITION.get(f.report.verdict, "hold")
+             for f in findings),
             key=lambda d: DISPOSITION_PRIORITY.get(d, 3))
         ordered_steps: list[str] = []
         for f in sorted(findings, key=lambda x: (

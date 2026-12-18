@@ -4,7 +4,8 @@ sentence-transformers>=2.2  # required by ChromaDB DefaultEmbeddingFunction (per
 google-genai>=1.0    # optional at runtime (mock mode if GEMINI_API_KEY unset)
 fastapi>=0.110       # future app layer (docs/03_TRD)
 uvicorn>=0.29
-ultralytics>=8.2     # future CV layer: YOLOv8/YOLO11
+ultralytics>=8.2     # CV layer: YOLOv8/YOLO11/YOLO26 weights (image_input.YoloCropClassifier)
+albumentations       # required to unpickle YOLO26 checkpoints (verified 2026-12-18)
 paddleocr>=2.7       # future OCR layer: silkscreen designator reading
 numpy>=1.26          # vision_adapter template-diff (lazy import; core runs without it)
 Pillow>=10.0

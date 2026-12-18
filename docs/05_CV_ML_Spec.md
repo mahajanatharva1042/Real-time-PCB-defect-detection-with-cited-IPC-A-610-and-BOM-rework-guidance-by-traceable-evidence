@@ -48,4 +48,19 @@ PaddleOCR over frame; associate nearest OCR token to bbox (distance-weighted, mu
 ## 7. Adapter interface
 `detect(frame, board_id?) -> list[DefectDetection]` — the *only* function the app/CV work needs to deliver. Until the YOLO model exists, `run_test.py` mocks it.
 
+**Image input implemented (`pcb_rag_core/image_input.py`, branch `feat/image-input-stage02`):**
+`detections_from_image(photo, board_id, template=?, classifier=?, ocr=?) -> list[DefectDetection]` —
+template-diff crops against a golden photo (aligned via `align_to_template`) or quadrant grid without
+one; per-crop classifier protocol `CropLabel(defect_type, cv_class, confidence, severity)`
+(`defect_type=None` skips the region; `cv_class` mapped via `CV_CLASS_TO_FAMILY`);
+`YoloCropClassifier(weights)` wraps Ultralytics weights lazily (e.g. researched ParsaVictor solder
+model — ultralytics not a core dep); optional OCR callable attaches nearest designator token.
+`inspect_image(...)` chains detections into `BoardInspector`; CLI: `python -m pcb_rag_core.image_input
+board.jpg --board-id X [--template golden.jpg] [--weights best.pt|--assume-defect-type solder_bridge] [--cpl bom.csv]`.
+**Crop-to-area mode:** `--crop "U2:x1,y1,x2,y2"` (repeatable; px or 0..1 fractions; zone name becomes the
+designator when it matches silkscreen pattern) inspects only those areas at zoom level via
+`detections_from_crops()` — for joint-level close-ups where whole-frame detection misses tiny defects.
+Note: the researched solder weights are SMD-domain; on through-hole hobby boards even joint crops
+yield no detections (verified) — crop mode needs a domain-matched classifier to be effective there.
+
 **Template-diff proposals (adopted from SolderSight reference, docs/10):** when a known-good template photo of the same board exists, `pcb_rag_core/vision_adapter.py:changed_regions()` proposes crops (8×8 grid diff, worst-first, 480px upscaled) for the classifier — reference eval: whole-board judging 0.26–0.44 disposition accuracy vs 0.60–0.97 from crops. Without a template, `grid_regions()` quadrants are the fallback. DeepPCB ground truth (`x1 y1 x2 y2 code`) seeds detections via `detections_from_annotations()` — two-stage taxonomy (docs/10): raw label preserved in `cv_class` (open/short/mousebite/spur/spurious_copper/pinhole, for per-class mAP), canonical IPC family in `defect_type` via `CV_CLASS_TO_FAMILY`. All 6 codes map; unknown codes raise.

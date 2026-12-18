@@ -72,6 +72,8 @@ def changed_regions(template: bytes, test: bytes, grid: int = GRID,
     """Cells differing from the known-good template, worst first (SolderSight pattern)."""
     if grid < 1:
         raise ValueError(f"grid must be >= 1, got {grid}")
+    if max_regions < 0:
+        raise ValueError(f"max_regions must be >= 0, got {max_regions} (negative slice would silently drop regions)")
     np, Image = _np_pil()
     base, shot = _gray(template), _gray(test)
     if base.shape != shot.shape:
@@ -96,28 +98,40 @@ def changed_regions(template: bytes, test: bytes, grid: int = GRID,
 
 
 def grid_regions(test: bytes, grid: int = 2) -> list[Region]:
-    """Quadrants fallback when no template exists (e.g. raw phone frame)."""
+    """Quadrants fallback when no template exists (e.g. raw phone frame).
+
+    Edges use round(i*n/grid) like changed_regions: remainder strips are covered
+    and sub-grid images (smaller than the grid) yield only their non-empty cells
+    instead of crashing on zero-width Regions.
+    """
     if grid < 1:
         raise ValueError(f"grid must be >= 1, got {grid}")
     shot = _gray(test)
     h, w = shot.shape
-    ch, cw = h // grid, w // grid
-    return [Region(c * cw, r * ch, (c + 1) * cw, (r + 1) * ch)
-            for r in range(grid) for c in range(grid)]
+    row_edges = [round(i * h / grid) for i in range(grid + 1)]
+    col_edges = [round(i * w / grid) for i in range(grid + 1)]
+    return [Region(col_edges[c], row_edges[r], col_edges[c + 1], row_edges[r + 1])
+            for r in range(grid) for c in range(grid)
+            if col_edges[c + 1] > col_edges[c] and row_edges[r + 1] > row_edges[r]]
 
 
-def crop_bytes(test: bytes, region: Region, pad: int = 12, edge: int = CROP_EDGE) -> bytes:
-    """Padded region enlarged to `edge`px JPEG — the crop a classifier actually sees."""
-    _, Image = _np_pil()
-    image = Image.open(io.BytesIO(test))
-    W, H = image.size
-    # Normalize inverted coords defensively, then clamp; a fully-outside region has no crop.
+def crop_box(image_size, region: Region, pad: int = 12) -> tuple[int, int, int, int]:
+    """The clamped, padded source box crop_bytes() cuts for a region (for box mapping)."""
+    W, H = image_size
     x_lo, x_hi = min(region.x1, region.x2), max(region.x1, region.x2)
     y_lo, y_hi = min(region.y1, region.y2), max(region.y1, region.y2)
     box = (max(0, x_lo - pad), max(0, y_lo - pad),
            min(W, x_hi + pad), min(H, y_hi + pad))
     if box[2] <= box[0] or box[3] <= box[1]:
         raise ValueError(f"region {region.bbox} lies fully outside image {W}x{H}; nothing to crop")
+    return box
+
+
+def crop_bytes(test: bytes, region: Region, pad: int = 12, edge: int = CROP_EDGE) -> bytes:
+    """Padded region enlarged to `edge`px JPEG — the crop a classifier actually sees."""
+    _, Image = _np_pil()
+    image = Image.open(io.BytesIO(test))
+    box = crop_box(image.size, region, pad)
     buf = io.BytesIO()
     image.crop(box).resize((edge, edge), Image.LANCZOS).convert("RGB").save(
         buf, format="JPEG", quality=92)
@@ -147,20 +161,23 @@ def align_to_template(test: bytes, template: bytes) -> bytes:
     kp2, des2 = orb.detectAndCompute(base, None)
     if des1 is None or des2 is None or len(kp1) < 10 or len(kp2) < 10:
         return test
-    good = []
-    for pair in cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=False).knnMatch(des1, des2, k=2):
-        if len(pair) == 2 and pair[0].distance < 0.75 * pair[1].distance:
-            good.append(pair[0])
-    if len(good) < 10:
+    try:  # fail-soft contract: any matcher/homography failure returns the raw frame
+        good = []
+        for pair in cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=False).knnMatch(des1, des2, k=2):
+            if len(pair) == 2 and pair[0].distance < 0.75 * pair[1].distance:
+                good.append(pair[0])
+        if len(good) < 10:
+            return test
+        src = np.float32([kp1[m.queryIdx].pt for m in good]).reshape(-1, 1, 2)
+        dst = np.float32([kp2[m.trainIdx].pt for m in good]).reshape(-1, 1, 2)
+        matrix, _ = cv2.findHomography(src, dst, cv2.RANSAC, 5.0)
+        if matrix is None:
+            return test
+        warped = cv2.warpPerspective(shot, matrix, (base.shape[1], base.shape[0]))
+        ok, buf = cv2.imencode(".jpg", warped)
+        return buf.tobytes() if ok else test
+    except Exception:
         return test
-    src = np.float32([kp1[m.queryIdx].pt for m in good]).reshape(-1, 1, 2)
-    dst = np.float32([kp2[m.trainIdx].pt for m in good]).reshape(-1, 1, 2)
-    matrix, _ = cv2.findHomography(src, dst, cv2.RANSAC, 5.0)
-    if matrix is None:
-        return test
-    warped = cv2.warpPerspective(shot, matrix, (base.shape[1], base.shape[0]))
-    ok, buf = cv2.imencode(".jpg", warped)
-    return buf.tobytes() if ok else test
 
 
 def parse_annotations(text: str) -> list[dict]:

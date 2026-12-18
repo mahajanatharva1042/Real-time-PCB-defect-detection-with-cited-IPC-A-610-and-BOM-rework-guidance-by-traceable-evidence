@@ -22,11 +22,12 @@ class SPCTracker:
                  window_boards: int = 20, window_minutes: int = 60):
         if threshold < 1:
             raise ValueError(f"threshold must be >= 1, got {threshold}")
-        if window_boards < 0:
-            raise ValueError(f"window_boards must be >= 0, got {window_boards} "
-                             "(negative would mean 'unlimited' in SQLite LIMIT)")
-        if window_minutes < 0:
-            raise ValueError(f"window_minutes must be >= 0, got {window_minutes}")
+        if window_boards < 1:
+            raise ValueError(f"window_boards must be >= 1, got {window_boards} "
+                             "(0 would silently disable every SPC alert)")
+        if window_minutes < 1:
+            raise ValueError(f"window_minutes must be >= 1, got {window_minutes} "
+                             "(0-window can never accumulate cross-board recurrence)")
         if str(db_path) != ":memory:" and Path(db_path).is_dir():
             raise ValueError(f"db_path {db_path!r} is a directory, expected a file path or ':memory:'")
         self.threshold = threshold

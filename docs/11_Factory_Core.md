@@ -50,7 +50,7 @@ report = inspector.inspect_board("SENSOR-NODE-V2", board_serial="SNV2-0042", det
 3 adversarial corrections, 2 SPC sequences), offline mock (fresh stack per case; `--live-llm` supported).
 Metrics: facet Recall@2, spatial recovery, citation faithfulness, gate block rate,
 False Escape Rate (defective boards passed), adversarial/SPC accuracy, p50/p95 latency → `eval/results.json`
-+ `eval/SCORECARD.md` (pasted in README). Current: 28/28 PASS, FER 0.0% (0/21); pytest suite green (44 passed, 5 skipped without optional cv2/google-genai deps).
++ `eval/SCORECARD.md` (pasted in README). Current: 28/28 PASS, FER 0.0% (0/21); pytest suite green (91 passed, 1 skipped in the dev env with cv2/google-genai present; more skips without optional deps).
 Mock severity rule (demo heuristic): hairline ACCEPTABLE only when explicitly `cosmetic`+superficial;
 `major`/`critical`→REJECT; `open`→REJECT, `mousebite`/`pinhole`→REWORK (SolderSight disposition mapping).
 Note: these numbers validate the *core logic* on curated cases — they are not detector mAP/FER on photos (Stage 02).

@@ -48,7 +48,7 @@ def docs_from_bom_csv(path, board_id: str) -> list[dict]:
                         if c.strip().lower() in _DESIGNATOR_COLS), None)
         if des_col is None:
             raise ValueError(f"{path}: no designator column (looked for {_DESIGNATOR_COLS})")
-        docs = []
+        docs, seen_designators = [], set()
         for row in reader:
             raw = (row.get(des_col) or "").strip()
             if not raw:
@@ -60,6 +60,11 @@ def docs_from_bom_csv(path, board_id: str) -> list[dict]:
                     cells.append(f"{(k or 'extra').strip()}: {str(val).strip()}")
             detail = "; ".join(cells)
             for des in (d.strip().upper() for d in _SPLIT_DES.split(raw) if d.strip()):
+                if des in seen_designators:
+                    warnings.warn(f"{path}: duplicate designator {des!r} skipped (first row wins; "
+                                  "duplicate doc id would silently overwrite at upsert)", stacklevel=2)
+                    continue
+                seen_designators.add(des)
                 docs.append({
                     "id": f"BOM-{board_id}-{des}",
                     "text": f"Designator {des}. {detail}." if detail else f"Designator {des}.",

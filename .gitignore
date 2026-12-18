@@ -4,6 +4,8 @@ __pycache__/
 pcb_chroma_db/
 .env
 *.db
+# downloaded demo photos (third-party licensed) — never commit
+sample_images/
 *.db-wal
 *.db-shm
 *.sqlite3
